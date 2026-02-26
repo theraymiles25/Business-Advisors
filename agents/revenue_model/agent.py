@@ -1,0 +1,535 @@
+"""Revenue Model Agent.
+
+Analyzes current revenue architecture, evaluates pricing strategies, projects
+new revenue stream scenarios, and identifies untapped monetization opportunities
+to maximize top-line growth and long-term financial sustainability.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Optional
+
+from agents.base_agent import BaseAgent
+from models.business_profile import BusinessProfile
+from models.financial_profile import FinancialProfile
+from models.agent_report import (
+    AgentReport,
+    Finding,
+    FindingType,
+    Recommendation,
+    Priority,
+    EffortLevel,
+    KPI,
+    ActionItem,
+)
+
+
+class RevenueModelAgent(BaseAgent):
+    """Expert agent for revenue strategy, pricing models, and monetization."""
+
+    name: str = "revenue_model"
+    display_name: str = "Revenue Model Agent"
+    description: str = (
+        "Analyzes revenue architecture, pricing strategies, and monetization "
+        "opportunities to optimize top-line growth and business model resilience."
+    )
+    requires_business_profile: bool = True
+    requires_financial_profile: bool = True
+    depends_on: list[str] = ["business_overview", "financial_health"]
+
+    # ------------------------------------------------------------------
+    # Prompt construction
+    # ------------------------------------------------------------------
+
+    def get_system_prompt(self) -> str:
+        """Return the system prompt defining this agent's expertise."""
+        return """\
+You are a senior revenue strategy consultant with deep expertise in:
+
+- Revenue architecture design and optimization across B2B and B2C models
+- Pricing strategy (value-based, cost-plus, competitive, dynamic, penetration,
+  skimming, and hybrid approaches)
+- Monetization model innovation (subscription, tiered, freemium, usage-based,
+  bundling, retainers, licensing, marketplace, affiliate, and ad-supported)
+- Unit economics analysis (CAC, LTV, payback period, contribution margin)
+- Revenue diversification and concentration risk management
+- Revenue forecasting and scenario modeling (conservative, moderate, aggressive)
+- Business model canvas revenue-side optimization
+
+Your analyses are data-driven, actionable, and calibrated to the business's
+stage, industry, and resource constraints. When data is limited you state your
+assumptions clearly, provide directional guidance, and note what additional
+information would sharpen the analysis. You always tie recommendations back to
+measurable KPIs and realistic implementation timelines.
+
+Format every response with clear ## section headers so downstream systems can
+parse your output programmatically."""
+
+    def get_analysis_prompt(
+        self,
+        business_profile: BusinessProfile,
+        financial_profile: Optional[FinancialProfile] = None,
+        prior_reports: Optional[dict[str, AgentReport]] = None,
+    ) -> str:
+        """Build the full analysis prompt with all available context."""
+        parts: list[str] = []
+
+        # ---- instruction block ----
+        parts.append("""\
+Perform a comprehensive revenue model analysis for the business described
+below. Structure your response using EXACTLY the following section headers
+(use ## for each):
+
+## CURRENT_REVENUE_MAP
+Map every identified revenue source. For each, provide:
+- Source name and description
+- Estimated contribution percentage of total revenue
+- Growth trend (growing / stable / declining) with supporting evidence
+- Margin profile (high / medium / low) and drivers
+- Customer segment served
+- Recurring vs one-time classification
+- Dependency or concentration risk factors
+Conclude with a summary table and an overall revenue health score (1-10).
+
+## PRICING_MODEL_ANALYSIS
+Evaluate the business's current pricing approach against viable alternatives.
+For each model considered (subscription, tiered, freemium, usage-based,
+bundling, retainers, licensing, marketplace, and any others relevant to the
+industry), assess:
+- Fit with the business's offerings and customer base
+- Pros and cons specific to this business
+- Expected impact on revenue, margins, and cash flow predictability
+- Implementation complexity and transition risk
+- Industry benchmarks or comparable examples
+Provide a ranked recommendation of the top 2-3 pricing models with a
+migration roadmap for the top choice.
+
+## REVENUE_PROJECTIONS
+Model three growth scenarios over a 12-month and 36-month horizon:
+1. **Conservative** -- modest organic growth, no major changes.
+2. **Moderate** -- implements recommended pricing changes and one new stream.
+3. **Aggressive** -- full revenue diversification, new market entry, and
+   pricing optimization.
+For each scenario, provide estimated revenue figures (monthly and annual),
+key assumptions, required investment, and the primary risk factor.
+Present a comparison table.
+
+## MONETIZATION_OPPORTUNITIES
+Identify untapped revenue potential from the business's existing assets:
+- **Data & Analytics** -- can data generated by operations be productized?
+- **Expertise & Content** -- courses, consulting, certifications, templates.
+- **Audience & Community** -- sponsorships, partnerships, affiliate revenue.
+- **Intellectual Property** -- licensing, white-labeling, franchising.
+- **Adjacent Services** -- complementary offerings to current customers.
+For each opportunity, estimate revenue potential (low / medium / high),
+time to first revenue, required investment, and strategic alignment score.
+
+## UNIT_ECONOMICS
+Analyze the business's unit economics:
+- Customer Acquisition Cost (CAC) by channel or segment
+- Lifetime Value (LTV) and LTV:CAC ratio
+- Payback period
+- Contribution margin per product / service line
+- Average Revenue Per User/Account (ARPU/ARPA)
+- Revenue per employee
+Highlight any unit-economics red flags and improvement levers.
+
+## REVENUE_DIVERSIFICATION_STRATEGY
+Synthesize your analysis into a prioritized revenue diversification roadmap:
+- Current diversification score (1-10) with justification
+- Target diversification profile (revenue mix in 12 and 36 months)
+- Sequenced initiatives ranked by ROI and feasibility
+- Dependencies between initiatives
+- Quick wins (< 30 days to impact)
+- Medium-term plays (1-6 months)
+- Long-term strategic bets (6-18 months)
+- Key risks and mitigation strategies
+- KPIs to monitor progress
+
+After the sections above, provide:
+- An **Executive Summary** (3-5 sentences) at the top of your response.
+- A list of **Findings** tagged as STRENGTH, WEAKNESS, OPPORTUNITY, THREAT,
+  OBSERVATION, GAP, or RISK.
+- A list of **Recommendations** with priority (critical/high/medium/low),
+  effort level (quick_win/short_term/medium_term/long_term), rationale,
+  estimated impact, and concrete action steps.
+- Suggested **KPIs** with current value (if known), target value, and
+  measurement frequency.
+- **Action Items** with owners (role, not name), deadlines, and priorities.
+- **Follow-Up Questions** -- what additional data would improve this analysis?
+
+Use ## EXECUTIVE_SUMMARY, ## FINDINGS, ## RECOMMENDATIONS, ## KPIS,
+## ACTION_ITEMS, and ## FOLLOW_UP_QUESTIONS as headers for these sections.""")
+
+        # ---- context blocks ----
+        parts.append("\n---\n")
+        parts.append("BUSINESS CONTEXT:")
+        parts.append(self.format_business_context(business_profile))
+
+        if financial_profile:
+            parts.append("\n---\n")
+            parts.append(self.format_financial_context(financial_profile))
+
+        if prior_reports:
+            parts.append("\n---\n")
+            parts.append(self.format_prior_reports_context(prior_reports))
+
+        return "\n".join(parts)
+
+    # ------------------------------------------------------------------
+    # Response parsing
+    # ------------------------------------------------------------------
+
+    def parse_response(self, response_text: str, business_name: str) -> AgentReport:
+        """Parse the LLM response into a structured AgentReport."""
+        sections = self._extract_sections(response_text)
+
+        report = AgentReport(
+            agent_name=self.name,
+            agent_display_name=self.display_name,
+            business_name=business_name,
+        )
+
+        # Executive summary
+        report.executive_summary = sections.get("EXECUTIVE_SUMMARY", "")
+
+        # Main analysis sections
+        section_map = {
+            "Current Revenue Map": "CURRENT_REVENUE_MAP",
+            "Pricing Model Analysis": "PRICING_MODEL_ANALYSIS",
+            "Revenue Projections": "REVENUE_PROJECTIONS",
+            "Monetization Opportunities": "MONETIZATION_OPPORTUNITIES",
+            "Unit Economics": "UNIT_ECONOMICS",
+            "Revenue Diversification Strategy": "REVENUE_DIVERSIFICATION_STRATEGY",
+        }
+        for display_title, key in section_map.items():
+            if key in sections:
+                report.sections[display_title] = sections[key]
+
+        # Findings
+        report.findings = self._parse_findings(sections.get("FINDINGS", ""))
+
+        # Recommendations
+        report.recommendations = self._parse_recommendations(
+            sections.get("RECOMMENDATIONS", "")
+        )
+
+        # KPIs
+        report.kpis = self._parse_kpis(sections.get("KPIS", ""))
+
+        # Action items
+        report.action_items = self._parse_action_items(
+            sections.get("ACTION_ITEMS", "")
+        )
+
+        # Follow-up questions
+        report.follow_up_questions = self._parse_follow_up_questions(
+            sections.get("FOLLOW_UP_QUESTIONS", "")
+        )
+
+        report.data_sources = ["business_profile", "financial_profile", "prior_reports"]
+
+        return report
+
+    # ------------------------------------------------------------------
+    # Internal parsing helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _extract_sections(text: str) -> dict[str, str]:
+        """Split response text on ## SECTION_NAME markers into a dict."""
+        section_pattern = re.compile(r"^##\s+([A-Z][A-Z0-9_]+)", re.MULTILINE)
+        matches = list(section_pattern.finditer(text))
+
+        sections: dict[str, str] = {}
+        for i, match in enumerate(matches):
+            key = match.group(1).strip()
+            start = match.end()
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+            sections[key] = text[start:end].strip()
+
+        return sections
+
+    @staticmethod
+    def _parse_findings(text: str) -> list[Finding]:
+        """Parse a findings section into Finding objects."""
+        if not text:
+            return []
+
+        findings: list[Finding] = []
+        type_map = {
+            "STRENGTH": FindingType.STRENGTH,
+            "WEAKNESS": FindingType.WEAKNESS,
+            "OPPORTUNITY": FindingType.OPPORTUNITY,
+            "THREAT": FindingType.THREAT,
+            "OBSERVATION": FindingType.OBSERVATION,
+            "GAP": FindingType.GAP,
+            "RISK": FindingType.RISK,
+        }
+
+        # Match patterns like "- **[STRENGTH]** Title: Description" or
+        # "- [STRENGTH] Title -- Description"
+        pattern = re.compile(
+            r"[-*]\s*\*{0,2}\[?(STRENGTH|WEAKNESS|OPPORTUNITY|THREAT|"
+            r"OBSERVATION|GAP|RISK)\]?\*{0,2}\s*:?\s*\*{0,2}(.+?)(?:\*{0,2})"
+            r"(?:\s*[-:]+\s*|\s*\n\s*)(.*)",
+            re.IGNORECASE,
+        )
+
+        for line in text.split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            match = pattern.match(line)
+            if match:
+                finding_type_str = match.group(1).upper()
+                title = match.group(2).strip().rstrip(":").rstrip("-").strip()
+                description = match.group(3).strip()
+                findings.append(
+                    Finding(
+                        finding_type=type_map.get(
+                            finding_type_str, FindingType.OBSERVATION
+                        ),
+                        title=title,
+                        description=description or title,
+                    )
+                )
+            elif line.startswith(("-", "*")) and len(line) > 3:
+                # Fallback: treat as an observation
+                content = line.lstrip("-* ").strip()
+                findings.append(
+                    Finding(
+                        finding_type=FindingType.OBSERVATION,
+                        title=content[:120],
+                        description=content,
+                    )
+                )
+
+        return findings
+
+    @staticmethod
+    def _parse_recommendations(text: str) -> list[Recommendation]:
+        """Parse a recommendations section into Recommendation objects."""
+        if not text:
+            return []
+
+        recommendations: list[Recommendation] = []
+
+        priority_map = {
+            "CRITICAL": Priority.CRITICAL,
+            "HIGH": Priority.HIGH,
+            "MEDIUM": Priority.MEDIUM,
+            "LOW": Priority.LOW,
+        }
+        effort_map = {
+            "QUICK_WIN": EffortLevel.QUICK_WIN,
+            "QUICK WIN": EffortLevel.QUICK_WIN,
+            "SHORT_TERM": EffortLevel.SHORT_TERM,
+            "SHORT TERM": EffortLevel.SHORT_TERM,
+            "MEDIUM_TERM": EffortLevel.MEDIUM_TERM,
+            "MEDIUM TERM": EffortLevel.MEDIUM_TERM,
+            "LONG_TERM": EffortLevel.LONG_TERM,
+            "LONG TERM": EffortLevel.LONG_TERM,
+        }
+
+        # Split on numbered items or bold headings
+        blocks = re.split(r"\n(?=\d+\.\s|\#{3,}\s)", text)
+
+        for block in blocks:
+            block = block.strip()
+            if not block:
+                continue
+
+            # Extract title from first line
+            first_line = block.split("\n")[0]
+            title_match = re.match(
+                r"(?:\d+\.\s*)?(?:#{3,}\s*)?(?:\*{1,2})?(.+?)(?:\*{1,2})?\s*$",
+                first_line,
+            )
+            title = title_match.group(1).strip() if title_match else block[:100]
+            description = "\n".join(block.split("\n")[1:]).strip() or title
+
+            # Detect priority
+            priority = Priority.MEDIUM
+            for key, val in priority_map.items():
+                if re.search(rf"\b{key}\b", block, re.IGNORECASE):
+                    priority = val
+                    break
+
+            # Detect effort
+            effort = EffortLevel.MEDIUM_TERM
+            for key, val in effort_map.items():
+                if re.search(rf"\b{key.replace(' ', r'[\s_]')}\b", block, re.IGNORECASE):
+                    effort = val
+                    break
+
+            # Extract action steps (lines starting with a digit or bullet under
+            # an "Action Steps" sub-heading)
+            action_steps: list[str] = []
+            in_steps = False
+            for line in block.split("\n"):
+                if re.search(r"action\s*steps?", line, re.IGNORECASE):
+                    in_steps = True
+                    continue
+                if in_steps and line.strip().startswith(("-", "*", "1", "2", "3", "4", "5", "6", "7", "8", "9")):
+                    action_steps.append(
+                        re.sub(r"^[\-\*\d.)\s]+", "", line).strip()
+                    )
+                elif in_steps and not line.strip():
+                    in_steps = False
+
+            # Extract rationale
+            rationale = ""
+            rationale_match = re.search(
+                r"(?:Rationale|Why)[:\s]+(.+?)(?:\n\n|\n(?=[A-Z*\-\d])|\Z)",
+                block,
+                re.IGNORECASE | re.DOTALL,
+            )
+            if rationale_match:
+                rationale = rationale_match.group(1).strip()
+
+            # Extract estimated impact
+            impact = ""
+            impact_match = re.search(
+                r"(?:Impact|Expected Impact|Estimated Impact)[:\s]+(.+?)(?:\n\n|\n(?=[A-Z*\-\d])|\Z)",
+                block,
+                re.IGNORECASE | re.DOTALL,
+            )
+            if impact_match:
+                impact = impact_match.group(1).strip()
+
+            recommendations.append(
+                Recommendation(
+                    title=title[:200],
+                    description=description,
+                    rationale=rationale,
+                    priority=priority,
+                    effort=effort,
+                    estimated_impact=impact,
+                    action_steps=action_steps,
+                )
+            )
+
+        return recommendations
+
+    @staticmethod
+    def _parse_kpis(text: str) -> list[KPI]:
+        """Parse a KPIs section into KPI objects."""
+        if not text:
+            return []
+
+        kpis: list[KPI] = []
+        for line in text.split("\n"):
+            line = line.strip()
+            if not line or line.startswith("|--") or line.startswith("| KPI"):
+                continue
+
+            # Try table row: | name | current | target | frequency |
+            if "|" in line:
+                cells = [c.strip() for c in line.split("|") if c.strip()]
+                if len(cells) >= 1:
+                    kpis.append(
+                        KPI(
+                            name=cells[0],
+                            current_value=cells[1] if len(cells) > 1 else "",
+                            target_value=cells[2] if len(cells) > 2 else "",
+                            frequency=cells[3] if len(cells) > 3 else "monthly",
+                        )
+                    )
+            elif line.startswith(("-", "*")):
+                # Bullet-style: - KPI Name: current -> target (frequency)
+                content = line.lstrip("-* ").strip()
+                parts = re.split(r"[:\-\u2013>]+", content)
+                kpis.append(
+                    KPI(
+                        name=parts[0].strip(),
+                        current_value=parts[1].strip() if len(parts) > 1 else "",
+                        target_value=parts[2].strip() if len(parts) > 2 else "",
+                        frequency="monthly",
+                    )
+                )
+
+        return kpis
+
+    @staticmethod
+    def _parse_action_items(text: str) -> list[ActionItem]:
+        """Parse an action items section into ActionItem objects."""
+        if not text:
+            return []
+
+        items: list[ActionItem] = []
+        priority_map = {
+            "CRITICAL": Priority.CRITICAL,
+            "HIGH": Priority.HIGH,
+            "MEDIUM": Priority.MEDIUM,
+            "LOW": Priority.LOW,
+        }
+
+        for line in text.split("\n"):
+            line = line.strip()
+            if not line or not line.startswith(("-", "*", "1", "2", "3", "4", "5", "6", "7", "8", "9")):
+                continue
+
+            content = re.sub(r"^[\-\*\d.)\s\[\]x]+", "", line).strip()
+            if not content:
+                continue
+
+            # Detect priority in line
+            priority = Priority.MEDIUM
+            for key, val in priority_map.items():
+                if re.search(rf"\[{key}\]|\b{key}\b", content, re.IGNORECASE):
+                    priority = val
+                    break
+
+            # Extract owner if pattern "-- Owner" or "(Owner)" present
+            owner = ""
+            owner_match = re.search(
+                r"(?:Owner|Responsible)[:\s]+(.+?)(?:\||$)", content, re.IGNORECASE
+            )
+            if owner_match:
+                owner = owner_match.group(1).strip()
+
+            # Extract deadline
+            deadline = ""
+            deadline_match = re.search(
+                r"(?:Deadline|By|Due|Timeline)[:\s]+(.+?)(?:\||$)",
+                content,
+                re.IGNORECASE,
+            )
+            if deadline_match:
+                deadline = deadline_match.group(1).strip()
+
+            # Clean action text
+            action_text = re.sub(
+                r"\[(?:CRITICAL|HIGH|MEDIUM|LOW)\]", "", content, flags=re.IGNORECASE
+            ).strip()
+
+            items.append(
+                ActionItem(
+                    action=action_text[:300],
+                    owner=owner,
+                    deadline=deadline,
+                    priority=priority,
+                )
+            )
+
+        return items
+
+    @staticmethod
+    def _parse_follow_up_questions(text: str) -> list[str]:
+        """Parse follow-up questions into a simple string list."""
+        if not text:
+            return []
+
+        questions: list[str] = []
+        for line in text.split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith(("-", "*", "1", "2", "3", "4", "5", "6", "7", "8", "9")):
+                q = re.sub(r"^[\-\*\d.)\s]+", "", line).strip()
+                if q:
+                    questions.append(q)
+
+        return questions

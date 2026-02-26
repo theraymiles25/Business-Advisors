@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SOP: {{ sop_title }}</title>
+    <style>
+        @page {
+            size: letter;
+            margin: 0.75in;
+            @bottom-center {
+                content: "Page " counter(page) " of " counter(pages);
+                font-size: 9px;
+                color: #888;
+            }
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            font-size: 10.5pt;
+            line-height: 1.5;
+            color: #2d3748;
+        }
+
+        .header {
+            border-bottom: 3px solid #1a365d;
+            padding-bottom: 1em;
+            margin-bottom: 1.5em;
+        }
+
+        .header h1 {
+            font-size: 22pt;
+            color: #1a365d;
+            margin-bottom: 0.2em;
+        }
+
+        .meta-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1em 0;
+        }
+
+        .meta-table td {
+            border: 1px solid #cbd5e0;
+            padding: 6px 12px;
+            font-size: 9.5pt;
+        }
+
+        .meta-table .label {
+            background: #edf2f7;
+            font-weight: 600;
+            width: 25%;
+            color: #4a5568;
+        }
+
+        h2 {
+            font-size: 14pt;
+            color: #1a365d;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 0.3em;
+            margin-top: 1.5em;
+            margin-bottom: 0.6em;
+        }
+
+        h3 {
+            font-size: 12pt;
+            color: #2d3748;
+            margin-top: 1em;
+        }
+
+        .step {
+            margin: 0.8em 0;
+            padding: 0.6em 1em;
+            background: #f7fafc;
+            border-left: 3px solid #3182ce;
+            border-radius: 0 4px 4px 0;
+        }
+
+        .step-number {
+            font-weight: 700;
+            color: #3182ce;
+        }
+
+        .substep {
+            margin-left: 2em;
+            padding: 0.3em 0;
+            color: #4a5568;
+        }
+
+        .qc-checkpoint {
+            margin: 0.8em 0;
+            padding: 0.6em 1em;
+            background: #f0fff4;
+            border-left: 3px solid #38a169;
+            border-radius: 0 4px 4px 0;
+        }
+
+        .qc-checkpoint .label {
+            font-weight: 600;
+            color: #276749;
+        }
+
+        .exception {
+            margin: 0.8em 0;
+            padding: 0.6em 1em;
+            background: #fffaf0;
+            border-left: 3px solid #dd6b20;
+            border-radius: 0 4px 4px 0;
+        }
+
+        .checklist {
+            list-style: none;
+            padding: 0;
+        }
+
+        .checklist li {
+            padding: 4px 0;
+        }
+
+        .checklist li::before {
+            content: "☐ ";
+            font-size: 12pt;
+        }
+
+        .footer {
+            margin-top: 2em;
+            padding-top: 0.8em;
+            border-top: 1px solid #e2e8f0;
+            font-size: 8.5pt;
+            color: #a0aec0;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Standard Operating Procedure</h1>
+        <p style="font-size: 16pt; color: #4a5568;">{{ sop_title }}</p>
+    </div>
+
+    <table class="meta-table">
+        <tr>
+            <td class="label">SOP ID</td>
+            <td>{{ sop_id }}</td>
+            <td class="label">Version</td>
+            <td>{{ version | default('1.0') }}</td>
+        </tr>
+        <tr>
+            <td class="label">Department</td>
+            <td>{{ department | default('General') }}</td>
+            <td class="label">Effective Date</td>
+            <td>{{ effective_date }}</td>
+        </tr>
+        <tr>
+            <td class="label">Owner</td>
+            <td>{{ owner | default('TBD') }}</td>
+            <td class="label">Review Date</td>
+            <td>{{ review_date | default('TBD') }}</td>
+        </tr>
+    </table>
+
+    <h2>1. Purpose</h2>
+    <p>{{ purpose }}</p>
+
+    <h2>2. Scope</h2>
+    <p>{{ scope }}</p>
+
+    <h2>3. Responsibilities</h2>
+    {% for role in responsibilities %}
+    <p><strong>{{ role.title }}:</strong> {{ role.description }}</p>
+    {% endfor %}
+
+    <h2>4. Procedure</h2>
+    {% for step in steps %}
+    <div class="step">
+        <p><span class="step-number">Step {{ loop.index }}:</span> {{ step.action }}</p>
+        {% if step.substeps %}
+        {% for sub in step.substeps %}
+        <div class="substep">{{ loop.index | string + '.' + loop.index | string }}. {{ sub }}</div>
+        {% endfor %}
+        {% endif %}
+        {% if step.notes %}
+        <p style="font-style: italic; color: #718096; font-size: 9.5pt;">Note: {{ step.notes }}</p>
+        {% endif %}
+    </div>
+    {% if step.quality_checkpoint %}
+    <div class="qc-checkpoint">
+        <span class="label">Quality Checkpoint:</span> {{ step.quality_checkpoint }}
+    </div>
+    {% endif %}
+    {% endfor %}
+
+    {% if exceptions %}
+    <h2>5. Exceptions</h2>
+    {% for exc in exceptions %}
+    <div class="exception">
+        <strong>{{ exc.condition }}:</strong> {{ exc.action }}
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if checklist %}
+    <h2>Quick Reference Checklist</h2>
+    <ul class="checklist">
+        {% for item in checklist %}
+        <li>{{ item }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    <h2>Revision History</h2>
+    <table class="meta-table">
+        <tr>
+            <td class="label">Version</td>
+            <td class="label">Date</td>
+            <td class="label">Author</td>
+            <td class="label">Changes</td>
+        </tr>
+        {% for rev in revisions | default([{'version': '1.0', 'date': effective_date, 'author': owner, 'changes': 'Initial version'}]) %}
+        <tr>
+            <td>{{ rev.version }}</td>
+            <td>{{ rev.date }}</td>
+            <td>{{ rev.author }}</td>
+            <td>{{ rev.changes }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <div class="footer">
+        Generated by Business Advisors Suite — SOP Agent
+    </div>
+</body>
+</html>
